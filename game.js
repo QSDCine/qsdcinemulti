@@ -315,6 +315,36 @@ function applyModeUI(room) {
 }
 
 // Render pistas SOLO una vez por ronda (para que no parpadeen con snapshots)
+function hintsLocked(room) {
+  const round = room?.round;
+  return !round?.startAt ||
+    pendingAnswerForStartAt === round.startAt ||
+    round.answers?.[playerId]?.roundStartAt === round.startAt ||
+    (isBuzzer(room) && round.buzzer?.state === "resolved");
+}
+
+function syncHintButtons(room) {
+  const locked = hintsLocked(room);
+  document.querySelectorAll("#hintsContainer button").forEach(button => {
+    button.disabled = locked;
+  });
+}
+
+async function saveFinalAnswer(room, updates) {
+  const startAt = room.round.startAt;
+  pendingAnswerForStartAt = startAt;
+  syncHintButtons(room);
+  try {
+    await updateRoom(roomId, updates);
+  } catch (error) {
+    if (pendingAnswerForStartAt === startAt) pendingAnswerForStartAt = null;
+    const current = window.__currentRoom;
+    syncHintButtons(current);
+    if (current && !isBuzzer(current)) syncAnswerUI(current);
+    throw error;
+  }
+}
+
 function buildHintsForRound(room) {
   const hc = $("hintsContainer");
   if (!hc) return;
@@ -339,6 +369,8 @@ function buildHintsForRound(room) {
     div.textContent = hint;
 
     btn.addEventListener("click", async () => {
+      const current = window.__currentRoom;
+      if (current?.round?.startAt !== round.startAt || hintsLocked(current)) return;
       const wasHidden = (div.style.display === "none");
       div.style.display = wasHidden ? "block" : "none";
 
@@ -496,7 +528,6 @@ if (!willFinalize) {
 
 
   // A partir de aquí: FINALIZA
-  pendingAnswerForStartAt = round.startAt;
 
   if (input) input.disabled = true;
   const btnAnswer = $("btnAnswer");
@@ -520,7 +551,7 @@ if (!willFinalize) {
     updates[`round.attemptsUsed.${playerId}`] = used + 1;
   }
 
-  await updateRoom(roomId, updates);
+  await saveFinalAnswer(room, updates);
 }
 
 
@@ -920,6 +951,7 @@ buzzerStartLocalTicker({
 
 // syncAnswerUI(room); Reset antes de buzzer
 if (!isBuzzer(room)) syncAnswerUI(room);
+syncHintButtons(room);
 
 
 hostScoreAndAdvance(room).catch((e) => {
@@ -974,7 +1006,8 @@ async function sendAnswerUnified(opts = {}) {
         getPrimaryTitle,
         getMode,
         getMaxAttemptsForMode,
-        hintsUsedThisRound
+        hintsUsedThisRound,
+        saveFinalAnswer
       },
       opts
     );
