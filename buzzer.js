@@ -210,7 +210,7 @@ export function ensureBuzzerRoundShape(roomId, room, playerId, nowMs) {
   });
 }
 
-export function buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle) {
+export function buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle, announcedStartAt) {
   const round = room.round || {};
   const bz = round.buzzer || {};
   const state = bz.state || "open";
@@ -223,6 +223,11 @@ export function buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle) {
 
   // mostrar UI buzzer solo en modo buzzer
   row.style.display = "flex";
+  if (!round.startAt || announcedStartAt !== round.startAt) {
+    btnBuzz.disabled = true;
+    txt.textContent = "Espera al ¡YA!";
+    return;
+  }
 
   const iAmLocked = state === "locked" && bz.lockedBy === playerId;
   const someoneLocked = state === "locked" && bz.lockedBy && bz.lockedBy !== playerId;
@@ -286,6 +291,8 @@ if (used >= max) {
 }
 
 export async function buzzerTryBuzz(roomId, room, playerId, nowMs, getMaxAttemptsForMode) {
+  const pressedRound = room.round?.startAt;
+  if (!pressedRound || nowMs() < pressedRound) return;
   const ref = roomRef(roomId);
 
   await runTransaction(db, async (tx) => {
@@ -295,6 +302,7 @@ export async function buzzerTryBuzz(roomId, room, playerId, nowMs, getMaxAttempt
     const r = snap.data();
     const round = r.round || {};
     if (!round.startAt || round.movieIndex == null) throw new Error("Ronda no lista");
+    if (round.startAt !== pressedRound) return;
 
     const bz = round.buzzer || {};
     if (bz.roundStartAt !== round.startAt) throw new Error("Buzzer no inicializado");
