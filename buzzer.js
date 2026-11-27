@@ -448,7 +448,8 @@ export async function buzzerSubmitAnswer({
   getPrimaryTitle,
   getMode,
   getMaxAttemptsForMode,
-  hintsUsedThisRound
+  hintsUsedThisRound,
+  saveFinalAnswer
 }, opts = {}) {
   const surrendered = !!opts.surrendered;
 
@@ -503,7 +504,7 @@ export async function buzzerSubmitAnswer({
     updates["round.buzzer.state"] = "resolved";
     updates["round.buzzer.lockedBy"] = playerId;
 
-    await updateRoom(roomId, updates);
+    await saveFinalAnswer(room, updates);
     return;
   }
 
@@ -585,7 +586,8 @@ if (max !== Infinity) {
   room.round.attemptsUsed[playerId] = (room.round.attemptsUsed[playerId] ?? 0) + 1;
 }
 
-  await updateRoom(roomId, updates);
+  if (surrendered) await saveFinalAnswer(room, updates);
+  else await updateRoom(roomId, updates);
 // ✅ En normal/contrarreloj: si tras esta acción todos están rendidos, resolver
 if ((mode === "normal" || mode === "contrarreloj") && surrendered) {
   try {
