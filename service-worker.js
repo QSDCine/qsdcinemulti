@@ -1,4 +1,4 @@
-const CACHE_NAME = "qsdcinemulti-v40";
+const CACHE_NAME = "qsdcinemulti-v41";
 const CORE_ASSETS = [
   "./",
   "index.html",
@@ -24,7 +24,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => /^qsdcinemulti-v\d+$/.test(k) && k !== CACHE_NAME).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
