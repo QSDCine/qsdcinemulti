@@ -213,6 +213,7 @@ function renderScores(playersObj) {
 let pendingAnswerForStartAt = null;
 let lastRoundIndex = -1;
 let lastScheduledStartAt = null;
+let announcedStartAt = null;
 
 let hintsUsedThisRound = 0;
 let revealedHintBtns = new Set();
@@ -248,11 +249,19 @@ function scheduleSynchronizedPlay(startAtMs, audioUrl) {
   audio.load();
 
   const tick = () => {
-const now = nowMs();
-const diff = startAtMs - now;
+    const room = window.__currentRoom;
+    if (room?.round?.startAt !== startAtMs) return;
+    const diff = startAtMs - nowMs();
     const sec = Math.max(0, Math.floor((diff + 999) / 1000));
     const cd = $("countdownText");
     if (cd) cd.textContent = diff <= 0 ? "¡YA!" : String(sec);
+    if (diff <= 0 && announcedStartAt !== startAtMs) {
+      announcedStartAt = startAtMs;
+      if (isBuzzer(room)) {
+        applyModeUI(room);
+        buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle, announcedStartAt);
+      }
+    }
   };
 
   tick();
@@ -261,6 +270,7 @@ const diff = startAtMs - now;
 const delay = Math.max(0, startAtMs - nowMs());
   scheduledPlayTimeout = setTimeout(async () => {
     try {
+      tick();
       setStatus("Reproduciendo...");
       await audio.play();
       setStatus("");
@@ -304,7 +314,7 @@ function applyModeUI(room) {
 
   // Descripción: en todos menos locura
   if (desc) {
-    if (mode === "locura") desc.textContent = "";
+    if (mode === "locura" || (isBuzzer(room) && announcedStartAt !== round.startAt)) desc.textContent = "";
     else desc.textContent = m?.description || "";
   }
 
@@ -912,6 +922,7 @@ function renderRoom(room) {
   if (idx !== lastRoundIndex) {
     lastRoundIndex = idx;
     lastScheduledStartAt = null;
+    announcedStartAt = null;
     clearTimers();
     resetUIForNewRound(room);
   }
@@ -925,7 +936,7 @@ function renderRoom(room) {
 if (isBuzzer(room)) {
   ensureBuzzerRoundShape(roomId, room, playerId, nowMs)?.catch?.(() => {});
   // buzzerReleaseIfExpired(roomId, room, playerId, nowMs).catch(() => {});
-  buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle);
+  buzzerSyncUI(room, playerId, nowMs, getPrimaryTitle, announcedStartAt);
   buzzerApplyInputLock(room, playerId);
 buzzerStartLocalTicker({
   roomId,
@@ -972,7 +983,7 @@ hostScoreAndAdvance(room).catch((e) => {
 const btnBuzz = $("btnBuzz");
 if (btnBuzz) {
   btnBuzz.addEventListener("click", async () => {
-    if (!window.__currentRoom) return;
+    if (!announcedStartAt || announcedStartAt !== window.__currentRoom?.round?.startAt) return;
     try {
       await buzzerTryBuzz(
         roomId,
